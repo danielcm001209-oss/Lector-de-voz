@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LectorVoz — Lector de Tesis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:        #0d0f14;
+      --surface:   #161a23;
+      --card:      #1e2330;
+      --border:    #2a3045;
+      --amber:     #e8a94a;
+      --amber-dim: #b07a2a;
+      --amber-glow:rgba(232,169,74,0.12);
+      --text:      #e8e4da;
+      --muted:     #7a8099;
+      --highlight: rgba(232,169,74,0.25);
+      --active:    rgba(232,169,74,0.18);
+      --radius:    14px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 300;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* ─── Noise texture overlay ─── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      background-size: 200px 200px;
+      opacity: 0.5;
+    }
+
+    /* ─── Layout ─── */
+    .app {
+      position: relative; z-index: 1;
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* ─── Header ─── */
+    header {
+      padding: 32px 0 20px;
+      display: flex; align-items: baseline; gap: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(1.6rem, 4vw, 2.2rem);
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+    header h1 span { color: var(--amber); font-style: italic; }
+    .header-tag {
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 3px 9px;
+      border: 1px solid var(--border);
+      border-radius: 99px;
+    }
+
+    /* ─── Main area ─── */
+    main { display: flex; flex-direction: column; gap: 20px; padding: 24px 0; }
+
+    /* ─── Drop zone ─── */
+    .drop-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--amber);
+      background: var(--amber-glow);
+    }
+    .drop-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .drop-zone .dz-icon { font-size: 2rem; margin-bottom: 8px; }
+    .drop-zone p { color: var(--muted); font-size: 0.88rem; }
+    .drop-zone p strong { color: var(--amber); }
+
+    /* ─── Textarea ─── */
+    .text-input-wrap { position: relative; }
+    textarea {
+      width: 100%;
+      min-height: 200px;
+      max-height: 360px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.92rem;
+      line-height: 1.7;
+      padding: 18px 20px;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    textarea:focus { border-color: var(--amber-dim); }
+    textarea::placeholder { color: var(--muted); }
+    .char-count {
+      position: absolute; bottom: 10px; right: 14px;
+      font-size: 0.72rem; color: var(--muted);
+    }
+
+    /* ─── Voice selector ─── */
+    .controls-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 580px) { .controls-row { grid-template-columns: 1fr; } }
+    label.ctrl-label {
+      display: flex; flex-direction: column; gap: 6px;
+      font-size: 0.75rem; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--muted);
+    }
+    select, input[type=range] {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.88rem;
+      padding: 9px 12px;
+      outline: none;
+      transition: border-color 0.2s;
+      cursor: pointer;
+    }
+    select:focus { border-color: var(--amber-dim); }
+    select option { background: var(--surface); }
+
+    /* Sliders */
+    .slider-row { display: flex; align-items: center; gap: 10px; }
+    .slider-row input[type=range] {
+      flex: 1; padding: 0; border: none; background: transparent;
+      accent-color: var(--amber);
+      height: 4px;
+    }
+    .slider-val { font-size: 0.8rem; color: var(--amber); min-width: 36px; text-align: right; }
+
+    /* ─── Load button ─── */
+    .btn-load {
+      width: 100%;
+      padding: 13px;
+      background: var(--amber);
+      color: #0d0f14;
+      border: none; border-radius: var(--radius);
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 500; font-size: 0.95rem;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .btn-load:hover { background: #f0bc60; }
+    .btn-load:active { transform: scale(0.98); }
+
+    /* ─── Player card ─── */
+    .player-card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px 24px;
+      display: none;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .player-card.visible { display: flex; }
+
+    /* Waveform */
+    .waveform {
+      display: flex; align-items: center; justify-content: center;
+      gap: 3px; height: 40px;
+    }
+    .waveform .bar {
+      width: 3px;
+      background: var(--amber);
+      border-radius: 2px;
+      opacity: 0.35;
+      animation: none;
+      height: 6px;
+      transition: height 0.1s;
+    }
+    .waveform.playing .bar {
+      animation: wave 1.2s ease-in-out infinite;
+      opacity: 0.9;
+    }
+    @keyframes wave {
+      0%, 100% { height: 6px; }
+      50%       { height: 32px; }
+    }
+    .waveform .bar:nth-child(2n)   { animation-delay: 0.1s; }
+    .waveform .bar:nth-child(3n)   { animation-delay: 0.25s; }
+    .waveform .bar:nth-child(4n)   { animation-delay: 0.4s; }
+    .waveform .bar:nth-child(5n)   { animation-delay: 0.15s; }
+    .waveform .bar:nth-child(6n)   { animation-delay: 0.35s; }
+
+    /* Track info */
+    .track-info { text-align: center; }
+    .track-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.05rem;
+      color: var(--text);
+      margin-bottom: 4px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .track-sub { font-size: 0.78rem; color: var(--muted); }
+
+    /* Progress bar */
+    .progress-wrap { position: relative; height: 4px; cursor: pointer; }
+    .progress-track {
+      width: 100%; height: 4px;
+      background: var(--border);
+      border-radius: 2px; overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%; width: 0%;
+      background: var(--amber);
+      border-radius: 2px;
+      transition: width 0.3s linear;
+    }
+    .progress-labels {
+      display: flex; justify-content: space-between;
+      font-size: 0.72rem; color: var(--muted); margin-top: 6px;
+    }
+
+    /* Transport controls */
+    .transport {
+      display: flex; align-items: center; justify-content: center;
+      gap: 16px;
+    }
+    .btn-ctrl {
+      background: none; border: none; cursor: pointer;
+      color: var(--muted); padding: 8px;
+      border-radius: 50%;
+      transition: color 0.15s, background 0.15s;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .btn-ctrl:hover { color: var(--text); background: var(--border); }
+    .btn-ctrl svg { width: 20px; height: 20px; fill: currentColor; }
+    .btn-play {
+      background: var(--amber);
+      color: #0d0f14 !important;
+      border-radius: 50%;
+      width: 52px; height: 52px;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .btn-play:hover { background: #f0bc60 !important; transform: scale(1.05); }
+    .btn-play svg { width: 22px; height: 22px; fill: currentColor; }
+
+    /* ─── Current sentence display ─── */
+    .now-reading {
+      background: var(--surface);
+      border-left: 3px solid var(--amber);
+      border-radius: 0 10px 10px 0;
+      padding: 14px 18px;
+      font-size: 0.9rem;
+      color: var(--text);
+      line-height: 1.75;
+      min-height: 60px;
+      display: none;
+    }
+    .now-reading.visible { display: block; }
+
+    /* ─── Text display with highlights ─── */
+    .text-display {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      max-height: 380px;
+      overflow-y: auto;
+      font-size: 0.92rem;
+      line-height: 1.8;
+      display: none;
+    }
+    .text-display.visible { display: block; }
+    .text-display::-webkit-scrollbar { width: 5px; }
+    .text-display::-webkit-scrollbar-track { background: transparent; }
+    .text-display::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    .sentence {
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+      transition: background 0.15s;
+    }
+    .sentence:hover { background: var(--active); }
+    .sentence.current {
+      background: var(--highlight);
+      color: var(--amber);
+      border-radius: 4px;
+    }
+
+    /* ─── Stats bar ─── */
+    .stats-bar {
+      display: flex; gap: 20px; flex-wrap: wrap;
+      padding: 12px 16px;
+      background: var(--surface);
+      border-radius: 10px;
+      font-size: 0.78rem; color: var(--muted);
+    }
+    .stat { display: flex; align-items: center; gap: 6px; }
+    .stat-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+
+    /* ─── Footer ─── */
+    footer {
+      padding: 16px 0 24px;
+      border-top: 1px solid var(--border);
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    footer span { color: var(--amber); }
+
+    /* ─── Toast ─── */
+    .toast {
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(30px);
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 22px; border-radius: 99px;
+      font-size: 0.82rem;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.3s, transform 0.3s;
+      z-index: 999;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ─── No support banner ─── */
+    .no-support {
+      background: #2a1a1a; border: 1px solid #5a2a2a;
+      border-radius: 10px; padding: 14px 18px;
+      color: #e8a090; font-size: 0.85rem; display: none;
+    }
+    .no-support.visible { display: block; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <h1>Lector<span>Voz</span></h1>
+    <span class="header-tag">Tesis Audio</span>
+  </header>
+
+  <main>
+
+    <!-- No speech support warning -->
+    <div class="no-support" id="noSupport">
+      ⚠️ Tu navegador no soporta síntesis de voz. Usa <strong>Microsoft Edge</strong> o <strong>Google Chrome</strong> para la mejor calidad de voz en español.
+    </div>
+
+    <!-- Drop zone -->
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" accept=".txt,.md,.text" />
+      <div class="dz-icon">📄</div>
+      <p><strong>Arrastra un archivo .txt</strong> o haz clic para seleccionar</p>
+      <p style="margin-top:4px">Compatible con archivos de texto plano</p>
+    </div>
+
+    <!-- Text area -->
+    <div class="text-input-wrap">
+      <textarea id="textInput" placeholder="O pega aquí el texto de tu tesis, guión o documento… Sin límite de caracteres."
+        spellcheck="false"></textarea>
+      <div class="char-count" id="charCount">0 caracteres</div>
+    </div>
+
+    <!-- Controls row -->
+    <div class="controls-row">
+      <label class="ctrl-label">
+        Voz
+        <select id="voiceSelect">
+          <option value="">Cargando voces…</option>
+        </select>
+      </label>
+      <label class="ctrl-label">
+        Velocidad
+        <div class="slider-row">
+          <input type="range" id="rateSlider" min="0.5" max="2" step="0.05" value="0.95" />
+          <span class="slider-val" id="rateVal">0.95×</span>
+        </div>
+      </label>
+      <label class="ctrl-label">
+        Tono
+        <div class="slider-row">
+          <input type="range" id="pitchSlider" min="0.5" max="2" step="0.05" value="1" />
+          <span class="slider-val" id="pitchVal">1.00</span>
+        </div>
+      </label>
+      <label class="ctrl-label">
+        Volumen
+        <div class="slider-row">
+          <input type="range" id="volSlider" min="0" max="1" step="0.05" value="1" />
+          <span class="slider-val" id="volVal">100%</span>
+        </div>
+      </label>
+    </div>
+
+    <!-- Load button -->
+    <button class="btn-load" id="btnLoad">▶ Cargar y reproducir</button>
+
+    <!-- Player card -->
+    <div class="player-card" id="playerCard">
+      <!-- Waveform -->
+      <div class="waveform" id="waveform">
+        <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        <div class="bar"></div><div class="bar"></div>
+      </div>
+
+      <!-- Track info -->
+      <div class="track-info">
+        <div class="track-title" id="trackTitle">—</div>
+        <div class="track-sub" id="trackSub">Oraciones: 0 · Párrafos: 0</div>
+      </div>
+
+      <!-- Progress -->
+      <div>
+        <div class="progress-wrap" id="progressWrap">
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+        <div class="progress-labels">
+          <span id="lblCurrent">Oración 0 de 0</span>
+          <span id="lblETA">—</span>
+        </div>
+      </div>
+
+      <!-- Transport -->
+      <div class="transport">
+        <!-- Rewind paragraph -->
+        <button class="btn-ctrl" id="btnPrevPara" title="Párrafo anterior">
+          <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+        <!-- Prev sentence -->
+        <button class="btn-ctrl" id="btnPrev" title="Oración anterior">
+          <svg viewBox="0 0 24 24"><path d="m6 18 8.5-6L6 6v12zm2-8.14 5.02 3.64L8 17.14V9.86z"/><path d="M18 6h-2v12h2z"/></svg>
+        </button>
+        <!-- Play/Pause -->
+        <button class="btn-ctrl btn-play" id="btnPlay">
+          <svg id="icoPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="icoPause" viewBox="0 0 24 24" style="display:none"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
+        <!-- Next sentence -->
+        <button class="btn-ctrl" id="btnNext" title="Oración siguiente">
+          <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zm2-8.14 5.02 3.64L8 17.14V9.86zM16 6v12h2V6h-2z"/></svg>
+        </button>
+        <!-- Next paragraph -->
+        <button class="btn-ctrl" id="btnNextPara" title="Párrafo siguiente">
+          <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        </button>
+        <!-- Stop -->
+        <button class="btn-ctrl" id="btnStop" title="Detener">
+          <svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Current sentence -->
+    <div class="now-reading" id="nowReading"></div>
+
+    <!-- Stats -->
+    <div class="stats-bar" id="statsBar" style="display:none">
+      <div class="stat"><div class="stat-dot"></div><span id="statWords">0 palabras</span></div>
+      <div class="stat"><div class="stat-dot"></div><span id="statSentences">0 oraciones</span></div>
+      <div class="stat"><div class="stat-dot"></div><span id="statParas">0 párrafos</span></div>
+      <div class="stat"><div class="stat-dot"></div><span id="statTime">~0 min lectura</span></div>
+      <div class="stat"><div class="stat-dot"></div><span id="statVoice">Voz: —</span></div>
+    </div>
+
+    <!-- Full text display -->
+    <div class="text-display" id="textDisplay"></div>
+
+  </main>
+
+  <footer>
+    <span>LectorVoz</span> · Web Speech API · Sin límite de caracteres · AVIAM PUJ
+  </footer>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+  // ─── State ───────────────────────────────────────────────
+  let sentences = [];
+  let paraIndex = []; // sentence indices where paragraphs start
+  let currentIdx = 0;
+  let isPlaying = false;
+  let utterance = null;
+  let voices = [];
+  let selectedVoice = null;
+  let docTitle = 'Documento';
+
+  // ─── Speech Synthesis check ───────────────────────────────
+  if (!('speechSynthesis' in window)) {
+    document.getElementById('noSupport').classList.add('visible');
+  }
+
+  // ─── Populate voices ──────────────────────────────────────
+  function loadVoices() {
+    voices = speechSynthesis.getVoices();
+    const sel = document.getElementById('voiceSelect');
+    sel.innerHTML = '';
+
+    // Priority: es-* neural/natural, then es-*, then all
+    const esVoices = voices.filter(v => v.lang.startsWith('es'));
+    const otherVoices = voices.filter(v => !v.lang.startsWith('es'));
+    const allVoices = [...esVoices, ...otherVoices];
+
+    if (allVoices.length === 0) {
+      sel.innerHTML = '<option value="">No se encontraron voces</option>';
+      return;
+    }
+
+    if (esVoices.length > 0) {
+      const grp = document.createElement('optgroup');
+      grp.label = '🇪🇸 Voces en Español';
+      esVoices.forEach((v, i) => {
+        const o = document.createElement('option');
+        o.value = v.name;
+        const badge = v.localService ? '' : ' ✨';
+        o.textContent = `${v.name} (${v.lang})${badge}`;
+        grp.appendChild(o);
+      });
+      sel.appendChild(grp);
+    }
+
+    if (otherVoices.length > 0) {
+      const grp = document.createElement('optgroup');
+      grp.label = 'Otras voces';
+      otherVoices.forEach(v => {
+        const o = document.createElement('option');
+        o.value = v.name;
+        o.textContent = `${v.name} (${v.lang})`;
+        grp.appendChild(o);
+      });
+      sel.appendChild(grp);
+    }
+
+    // Auto-select best Spanish voice
+    const pref = [
+      v => /natural|neural|online/i.test(v.name) && v.lang.startsWith('es'),
+      v => v.lang === 'es-ES',
+      v => v.lang === 'es-MX',
+      v => v.lang === 'es-US',
+      v => v.lang.startsWith('es'),
+    ];
+    let best = null;
+    for (const fn of pref) {
+      best = voices.find(fn);
+      if (best) break;
+    }
+    if (best) sel.value = best.name;
+  }
+
+  speechSynthesis.onvoiceschanged = loadVoices;
+  loadVoices();
+
+  // ─── File drop ────────────────────────────────────────────
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault(); dropZone.classList.add('drag-over');
+  });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) readFile(file);
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) readFile(fileInput.files[0]);
+  });
+
+  function readFile(file) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      document.getElementById('textInput').value = e.target.result;
+      docTitle = file.name.replace(/\.[^/.]+$/, '');
+      updateCharCount();
+      showToast(`Archivo cargado: ${file.name}`);
+    };
+    reader.readAsText(file, 'UTF-8');
+  }
+
+  // ─── Char count ───────────────────────────────────────────
+  const textInput = document.getElementById('textInput');
+  const charCount = document.getElementById('charCount');
+  function updateCharCount() {
+    const n = textInput.value.length;
+    charCount.textContent = n.toLocaleString('es') + ' caracteres';
+  }
+  textInput.addEventListener('input', updateCharCount);
+
+  // ─── Sliders ─────────────────────────────────────────────
+  const rateSlider = document.getElementById('rateSlider');
+  const pitchSlider = document.getElementById('pitchSlider');
+  const volSlider = document.getElementById('volSlider');
+
+  rateSlider.addEventListener('input', () => {
+    document.getElementById('rateVal').textContent = parseFloat(rateSlider.value).toFixed(2) + '×';
+  });
+  pitchSlider.addEventListener('input', () => {
+    document.getElementById('pitchVal').textContent = parseFloat(pitchSlider.value).toFixed(2);
+  });
+  volSlider.addEventListener('input', () => {
+    document.getElementById('volVal').textContent = Math.round(volSlider.value * 100) + '%';
+  });
+
+  // ─── Parse text ───────────────────────────────────────────
+  function parseText(raw) {
+    const paragraphs = raw
+      .split(/\n\s*\n/)
+      .map(p => p.replace(/\s+/g, ' ').trim())
+      .filter(p => p.length > 0);
+
+    sentences = [];
+    paraIndex = [];
+
+    paragraphs.forEach(para => {
+      // Split by sentence-ending punctuation, keeping delimiters
+      const parts = para.match(/[^.!?…]+[.!?…]+|[^.!?…]+$/g) || [para];
+      paraIndex.push(sentences.length);
+      parts.forEach(s => {
+        const clean = s.trim();
+        if (clean.length > 0) sentences.push(clean);
+      });
+    });
+  }
+
+  // ─── Build text display ───────────────────────────────────
+  function buildTextDisplay() {
+    const disp = document.getElementById('textDisplay');
+    disp.innerHTML = '';
+    sentences.forEach((s, i) => {
+      const span = document.createElement('span');
+      span.className = 'sentence';
+      span.id = 'sent-' + i;
+      span.textContent = s + ' ';
+      span.addEventListener('click', () => { jumpTo(i); });
+      disp.appendChild(span);
+      // Add paragraph break
+      if (paraIndex.includes(i + 1)) {
+        disp.appendChild(document.createElement('br'));
+        disp.appendChild(document.createElement('br'));
+      }
+    });
+    disp.classList.add('visible');
+  }
+
+  // ─── Load & play ─────────────────────────────────────────
+  document.getElementById('btnLoad').addEventListener('click', () => {
+    const raw = textInput.value.trim();
+    if (!raw) { showToast('Pega o sube un texto primero'); return; }
+
+    speechSynthesis.cancel();
+    parseText(raw);
+
+    if (sentences.length === 0) { showToast('No se pudo procesar el texto'); return; }
+
+    // Stats
+    const words = raw.split(/\s+/).filter(Boolean).length;
+    const rate = parseFloat(rateSlider.value);
+    const wpm = 150 * rate;
+    const mins = Math.ceil(words / wpm);
+    document.getElementById('statWords').textContent = words.toLocaleString('es') + ' palabras';
+    document.getElementById('statSentences').textContent = sentences.length + ' oraciones';
+    document.getElementById('statParas').textContent = paraIndex.length + ' párrafos';
+    document.getElementById('statTime').textContent = '~' + mins + ' min lectura';
+    document.getElementById('statsBar').style.display = 'flex';
+
+    // Track info
+    document.getElementById('trackTitle').textContent = docTitle;
+    document.getElementById('trackSub').textContent =
+      `Oraciones: ${sentences.length} · Párrafos: ${paraIndex.length}`;
+
+    buildTextDisplay();
+    document.getElementById('playerCard').classList.add('visible');
+
+    currentIdx = 0;
+    startPlayback();
+  });
+
+  // ─── Playback ────────────────────────────────────────────
+  function startPlayback() {
+    if (currentIdx >= sentences.length) {
+      currentIdx = 0;
+      stopPlayback();
+      showToast('✅ Lectura completada');
+      return;
+    }
+
+    const voiceName = document.getElementById('voiceSelect').value;
+    selectedVoice = voices.find(v => v.name === voiceName) || null;
+
+    const sentence = sentences[currentIdx];
+    utterance = new SpeechSynthesisUtterance(sentence);
+    utterance.lang = selectedVoice ? selectedVoice.lang : 'es-ES';
+    utterance.voice = selectedVoice;
+    utterance.rate = parseFloat(rateSlider.value);
+    utterance.pitch = parseFloat(pitchSlider.value);
+    utterance.volume = parseFloat(volSlider.value);
+
+    utterance.onstart = () => {
+      isPlaying = true;
+      updateUI();
+      highlightSentence(currentIdx);
+      scrollToSentence(currentIdx);
+      showNowReading(sentence);
+      updateProgress();
+    };
+
+    utterance.onend = () => {
+      currentIdx++;
+      if (isPlaying) startPlayback();
+    };
+
+    utterance.onerror = (e) => {
+      if (e.error !== 'interrupted') {
+        console.warn('TTS error:', e.error);
+        currentIdx++;
+        if (isPlaying) startPlayback();
+      }
+    };
+
+    speechSynthesis.speak(utterance);
+
+    // Voice name in stats
+    if (selectedVoice) {
+      document.getElementById('statVoice').textContent = 'Voz: ' + selectedVoice.name.split(' ').slice(0,3).join(' ');
+    }
+  }
+
+  function pausePlayback() {
+    if (speechSynthesis.speaking) speechSynthesis.pause();
+    isPlaying = false;
+    updateUI();
+  }
+
+  function resumePlayback() {
+    if (speechSynthesis.paused) {
+      speechSynthesis.resume();
+      isPlaying = true;
+      updateUI();
+    } else {
+      startPlayback();
+    }
+  }
+
+  function stopPlayback() {
+    speechSynthesis.cancel();
+    isPlaying = false;
+    updateUI();
+    clearHighlights();
+    document.getElementById('nowReading').classList.remove('visible');
+    document.getElementById('progressFill').style.width = '0%';
+    document.getElementById('lblCurrent').textContent = 'Oración 0 de ' + sentences.length;
+    document.getElementById('lblETA').textContent = '—';
+  }
+
+  function jumpTo(idx) {
+    speechSynthesis.cancel();
+    currentIdx = Math.max(0, Math.min(idx, sentences.length - 1));
+    isPlaying = true;
+    startPlayback();
+  }
+
+  // ─── Controls ─────────────────────────────────────────────
+  document.getElementById('btnPlay').addEventListener('click', () => {
+    if (!sentences.length) return;
+    if (isPlaying) pausePlayback();
+    else resumePlayback();
+  });
+
+  document.getElementById('btnStop').addEventListener('click', () => {
+    currentIdx = 0;
+    stopPlayback();
+  });
+
+  document.getElementById('btnPrev').addEventListener('click', () => {
+    jumpTo(Math.max(0, currentIdx - 2));
+  });
+
+  document.getElementById('btnNext').addEventListener('click', () => {
+    speechSynthesis.cancel();
+    currentIdx = Math.min(currentIdx + 1, sentences.length - 1);
+    if (isPlaying) startPlayback();
+  });
+
+  document.getElementById('btnPrevPara').addEventListener('click', () => {
+    // Find previous paragraph start
+    const prevStarts = paraIndex.filter(i => i < currentIdx);
+    const target = prevStarts.length ? prevStarts[prevStarts.length - 1] : 0;
+    jumpTo(target);
+  });
+
+  document.getElementById('btnNextPara').addEventListener('click', () => {
+    const nextStart = paraIndex.find(i => i > currentIdx);
+    if (nextStart !== undefined) jumpTo(nextStart);
+  });
+
+  // Progress click to jump
+  document.getElementById('progressWrap').addEventListener('click', e => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = (e.clientX - rect.left) / rect.width;
+    const idx = Math.floor(ratio * sentences.length);
+    jumpTo(idx);
+  });
+
+  // ─── UI updates ───────────────────────────────────────────
+  function updateUI() {
+    const icoPlay = document.getElementById('icoPlay');
+    const icoPause = document.getElementById('icoPause');
+    const wave = document.getElementById('waveform');
+
+    if (isPlaying) {
+      icoPlay.style.display = 'none';
+      icoPause.style.display = '';
+      wave.classList.add('playing');
+    } else {
+      icoPlay.style.display = '';
+      icoPause.style.display = 'none';
+      wave.classList.remove('playing');
+    }
+  }
+
+  function updateProgress() {
+    const pct = sentences.length ? (currentIdx / sentences.length) * 100 : 0;
+    document.getElementById('progressFill').style.width = pct + '%';
+    document.getElementById('lblCurrent').textContent =
+      `Oración ${currentIdx + 1} de ${sentences.length}`;
+    const remaining = sentences.length - currentIdx;
+    const rate = parseFloat(rateSlider.value);
+    const wpm = 150 * rate;
+    const remWords = sentences.slice(currentIdx).join(' ').split(/\s+/).length;
+    const mins = Math.ceil(remWords / wpm);
+    document.getElementById('lblETA').textContent = `~${mins} min restantes`;
+  }
+
+  function highlightSentence(idx) {
+    clearHighlights();
+    const el = document.getElementById('sent-' + idx);
+    if (el) el.classList.add('current');
+  }
+
+  function clearHighlights() {
+    document.querySelectorAll('.sentence.current').forEach(el => el.classList.remove('current'));
+  }
+
+  function scrollToSentence(idx) {
+    const el = document.getElementById('sent-' + idx);
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  function showNowReading(text) {
+    const nr = document.getElementById('nowReading');
+    nr.textContent = '🔊 ' + text;
+    nr.classList.add('visible');
+  }
+
+  // ─── Toast ───────────────────────────────────────────────
+  let toastTimeout;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  // ─── Keyboard shortcuts ──────────────────────────────────
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'Space') { e.preventDefault(); document.getElementById('btnPlay').click(); }
+    if (e.code === 'ArrowRight') document.getElementById('btnNext').click();
+    if (e.code === 'ArrowLeft')  document.getElementById('btnPrev').click();
+    if (e.code === 'ArrowUp')    document.getElementById('btnPrevPara').click();
+    if (e.code === 'ArrowDown')  document.getElementById('btnNextPara').click();
+  });
+
+  // ─── Keep speech alive (Chrome bug workaround) ───────────
+  // Chrome pauses TTS after ~15s on inactive tabs
+  setInterval(() => {
+    if (isPlaying && !speechSynthesis.speaking && !speechSynthesis.paused) {
+      startPlayback();
+    }
+  }, 10000);
+</script>
+</body>
+</html>

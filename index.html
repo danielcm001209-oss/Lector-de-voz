@@ -369,6 +369,145 @@
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+    /* ─── Preview button ─── */
+    .btn-preview {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      color: var(--amber);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.82rem;
+      padding: 0 14px;
+      cursor: pointer;
+      display: flex; align-items: center; gap: 5px;
+      white-space: nowrap;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .btn-preview:hover { border-color: var(--amber); background: var(--amber-glow); }
+    .btn-preview.active { background: var(--amber); color: #0d0f14; border-color: var(--amber); }
+
+    /* ─── Audio record button ─── */
+    .btn-record {
+      padding: 13px 20px;
+      background: var(--card);
+      color: #ff6b6b;
+      border: 1.5px solid #5a2a2a;
+      border-radius: var(--radius);
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 500; font-size: 0.9rem;
+      cursor: pointer;
+      display: flex; align-items: center; gap: 8px;
+      white-space: nowrap;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .btn-record:hover { background: rgba(255,107,107,0.1); }
+    .btn-record:active { transform: scale(0.98); }
+    .btn-record.recording {
+      background: #ff6b6b;
+      color: #0d0f14;
+      border-color: #ff6b6b;
+      animation: rec-pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes rec-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255,107,107,0.6); }
+      50%       { box-shadow: 0 0 0 8px rgba(255,107,107,0); }
+    }
+
+    /* ─── Recording overlay ─── */
+    .rec-overlay {
+      position: fixed; inset: 0;
+      background: rgba(13,15,20,0.95);
+      backdrop-filter: blur(10px);
+      z-index: 1000;
+      display: none;
+      align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .rec-overlay.visible { display: flex; }
+    .rec-modal {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 32px 28px;
+      max-width: 460px; width: 100%;
+      text-align: center;
+    }
+    .rec-modal h2 {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.4rem;
+      color: var(--amber);
+      margin-bottom: 12px;
+    }
+    .rec-modal p {
+      color: var(--text);
+      font-size: 0.9rem;
+      margin-bottom: 14px;
+      line-height: 1.6;
+    }
+    .rec-modal .rec-info {
+      background: var(--surface);
+      border-left: 3px solid var(--amber);
+      padding: 12px 14px;
+      border-radius: 0 8px 8px 0;
+      text-align: left;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .rec-modal .rec-info strong { color: var(--amber); }
+    .rec-status {
+      display: flex; align-items: center; justify-content: center;
+      gap: 10px;
+      font-size: 1.05rem; color: #ff6b6b;
+      margin-bottom: 18px;
+    }
+    .rec-blink {
+      width: 12px; height: 12px; border-radius: 50%;
+      background: #ff6b6b;
+      animation: rec-blink 1s ease-in-out infinite;
+    }
+    @keyframes rec-blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+    .rec-progress {
+      height: 5px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .rec-progress-fill {
+      height: 100%; width: 0%;
+      background: #ff6b6b;
+      transition: width 0.5s linear;
+    }
+    .rec-time {
+      font-size: 0.82rem; color: var(--muted); margin-bottom: 18px;
+    }
+    .rec-modal-buttons {
+      display: flex; gap: 10px; justify-content: center;
+    }
+    .rec-modal-buttons button {
+      padding: 11px 22px;
+      border-radius: 10px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.88rem;
+      cursor: pointer;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .rec-modal-buttons button:hover { border-color: var(--amber); }
+    .rec-modal-buttons .btn-rec-start {
+      background: var(--amber); color: #0d0f14; border-color: var(--amber);
+    }
+    .rec-modal-buttons .btn-rec-start:hover { background: #f0bc60; }
+    .rec-modal-buttons .btn-rec-stop {
+      background: #ff6b6b; color: #0d0f14; border-color: #ff6b6b;
+    }
+
     /* ─── Background mode button ─── */
     .btn-bg-mode {
       display: flex; align-items: center; gap: 9px;
@@ -447,11 +586,20 @@
 
     <!-- Controls row -->
     <div class="controls-row">
-      <label class="ctrl-label">
-        Voz
-        <select id="voiceSelect">
-          <option value="">Cargando voces…</option>
-        </select>
+      <label class="ctrl-label" style="grid-column: 1 / -1">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span>Voz</span>
+          <span id="voiceCount" style="text-transform:none;letter-spacing:0;color:var(--amber);font-size:0.7rem">—</span>
+        </div>
+        <div style="display:flex;gap:8px">
+          <select id="voiceSelect" style="flex:1">
+            <option value="">Cargando voces…</option>
+          </select>
+          <button class="btn-preview" id="btnPreview" title="Escuchar muestra">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M8 5v14l11-7z"/></svg>
+            Probar
+          </button>
+        </div>
       </label>
       <label class="ctrl-label">
         Velocidad
@@ -477,11 +625,15 @@
     </div>
 
     <!-- Action buttons row -->
-    <div style="display:flex;gap:12px;">
-      <button class="btn-load" id="btnLoad" style="flex:1">▶ Cargar y reproducir</button>
-      <button class="btn-download" id="btnDownload" title="Descargar texto como .txt">
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn-load" id="btnLoad" style="flex:2;min-width:200px">▶ Cargar y reproducir</button>
+      <button class="btn-record" id="btnRecord" title="Grabar lectura como archivo de audio" style="flex:1;min-width:140px;justify-content:center">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><circle cx="12" cy="12" r="6"/></svg>
+        Grabar audio
+      </button>
+      <button class="btn-download" id="btnDownload" title="Descargar texto como .txt" style="justify-content:center">
         <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-        Descargar
+        .txt
       </button>
     </div>
 
@@ -575,6 +727,37 @@
   </footer>
 </div>
 
+<!-- Recording overlay -->
+<div class="rec-overlay" id="recOverlay">
+  <div class="rec-modal" id="recModal">
+    <h2 id="recTitle">🎙️ Grabar audio de la lectura</h2>
+    <div id="recIntro">
+      <p>La grabación captura el audio que se reproduce en esta pestaña mientras se lee el texto completo. El archivo final se descarga en formato <strong>.webm</strong>.</p>
+      <div class="rec-info">
+        <strong>📋 Pasos:</strong><br>
+        1. Al iniciar, tu navegador pedirá permiso para compartir esta pestaña.<br>
+        2. Selecciona <strong>"Esta pestaña"</strong> y <strong>activa "Compartir audio"</strong>.<br>
+        3. La lectura se reproducirá completa — no apagues la pestaña.<br>
+        4. Al terminar se descargará el archivo automáticamente.
+      </div>
+      <p style="font-size:0.8rem;color:var(--muted)"><strong>Nota:</strong> Solo funciona en Chrome/Edge en computadora. La grabación es en tiempo real (30 min de texto = 30 min de espera).</p>
+    </div>
+    <div id="recProgressBox" style="display:none">
+      <div class="rec-status">
+        <div class="rec-blink"></div>
+        <span>Grabando…</span>
+      </div>
+      <div class="rec-progress"><div class="rec-progress-fill" id="recProgressFill"></div></div>
+      <div class="rec-time" id="recTimeLabel">Oración 0 de 0 · 00:00</div>
+    </div>
+    <div class="rec-modal-buttons">
+      <button id="btnRecCancel">Cancelar</button>
+      <button class="btn-rec-start" id="btnRecStart">Iniciar grabación</button>
+      <button class="btn-rec-stop" id="btnRecStop" style="display:none">Detener y descargar</button>
+    </div>
+  </div>
+</div>
+
 <!-- Toast -->
 <div class="toast" id="toast"></div>
 
@@ -595,29 +778,99 @@
   }
 
   // ─── Populate voices ──────────────────────────────────────
+  // Country/region map for Spanish locales
+  const REGION_MAP = {
+    'es-ES': { flag: '🇪🇸', name: 'España' },
+    'es-MX': { flag: '🇲🇽', name: 'México' },
+    'es-US': { flag: '🇺🇸', name: 'EE.UU. (Latino)' },
+    'es-AR': { flag: '🇦🇷', name: 'Argentina' },
+    'es-CO': { flag: '🇨🇴', name: 'Colombia' },
+    'es-CL': { flag: '🇨🇱', name: 'Chile' },
+    'es-PE': { flag: '🇵🇪', name: 'Perú' },
+    'es-VE': { flag: '🇻🇪', name: 'Venezuela' },
+    'es-DO': { flag: '🇩🇴', name: 'Rep. Dominicana' },
+    'es-PR': { flag: '🇵🇷', name: 'Puerto Rico' },
+    'es-CU': { flag: '🇨🇺', name: 'Cuba' },
+    'es-BO': { flag: '🇧🇴', name: 'Bolivia' },
+    'es-CR': { flag: '🇨🇷', name: 'Costa Rica' },
+    'es-EC': { flag: '🇪🇨', name: 'Ecuador' },
+    'es-GT': { flag: '🇬🇹', name: 'Guatemala' },
+    'es-HN': { flag: '🇭🇳', name: 'Honduras' },
+    'es-NI': { flag: '🇳🇮', name: 'Nicaragua' },
+    'es-PA': { flag: '🇵🇦', name: 'Panamá' },
+    'es-PY': { flag: '🇵🇾', name: 'Paraguay' },
+    'es-SV': { flag: '🇸🇻', name: 'El Salvador' },
+    'es-UY': { flag: '🇺🇾', name: 'Uruguay' },
+  };
+
+  function isPremiumVoice(v) {
+    // Premium = neural / online / natural / multilingual
+    return /natural|neural|online|premium|enhanced|multilingual|wavenet/i.test(v.name) || !v.localService;
+  }
+
+  function getVoiceLabel(v) {
+    const region = REGION_MAP[v.lang];
+    const flag = region ? region.flag : '🌐';
+    const country = region ? region.name : v.lang;
+    const premium = isPremiumVoice(v) ? ' ✨' : '';
+    // Clean up Microsoft voice names for readability
+    let cleanName = v.name
+      .replace(/^Microsoft\s+/, '')
+      .replace(/\s+Online\s+\(Natural\)/i, '')
+      .replace(/\s+Desktop$/i, '')
+      .replace(/\s+-\s+Spanish.*$/i, '')
+      .replace(/\(es-[A-Z]{2}\)/g, '');
+    return `${flag} ${cleanName.trim()} · ${country}${premium}`;
+  }
+
   function loadVoices() {
     voices = speechSynthesis.getVoices();
     const sel = document.getElementById('voiceSelect');
     sel.innerHTML = '';
 
-    // Priority: es-* neural/natural, then es-*, then all
     const esVoices = voices.filter(v => v.lang.startsWith('es'));
     const otherVoices = voices.filter(v => !v.lang.startsWith('es'));
-    const allVoices = [...esVoices, ...otherVoices];
 
-    if (allVoices.length === 0) {
+    if (voices.length === 0) {
       sel.innerHTML = '<option value="">No se encontraron voces</option>';
       return;
     }
 
-    if (esVoices.length > 0) {
+    // Sort Spanish voices: premium first, then by region preference
+    const regionOrder = ['es-MX', 'es-US', 'es-DO', 'es-PR', 'es-CO', 'es-VE', 'es-CU',
+                          'es-AR', 'es-CL', 'es-PE', 'es-ES'];
+    esVoices.sort((a, b) => {
+      const aP = isPremiumVoice(a) ? 0 : 1;
+      const bP = isPremiumVoice(b) ? 0 : 1;
+      if (aP !== bP) return aP - bP;
+      const aR = regionOrder.indexOf(a.lang);
+      const bR = regionOrder.indexOf(b.lang);
+      return (aR === -1 ? 99 : aR) - (bR === -1 ? 99 : bR);
+    });
+
+    // Group: Premium ES → Standard ES → Others
+    const premiumEs = esVoices.filter(isPremiumVoice);
+    const standardEs = esVoices.filter(v => !isPremiumVoice(v));
+
+    if (premiumEs.length > 0) {
       const grp = document.createElement('optgroup');
-      grp.label = '🇪🇸 Voces en Español';
-      esVoices.forEach((v, i) => {
+      grp.label = '✨ Voces premium en español (mejor calidad)';
+      premiumEs.forEach(v => {
         const o = document.createElement('option');
         o.value = v.name;
-        const badge = v.localService ? '' : ' ✨';
-        o.textContent = `${v.name} (${v.lang})${badge}`;
+        o.textContent = getVoiceLabel(v);
+        grp.appendChild(o);
+      });
+      sel.appendChild(grp);
+    }
+
+    if (standardEs.length > 0) {
+      const grp = document.createElement('optgroup');
+      grp.label = '🎙️ Voces estándar en español';
+      standardEs.forEach(v => {
+        const o = document.createElement('option');
+        o.value = v.name;
+        o.textContent = getVoiceLabel(v);
         grp.appendChild(o);
       });
       sel.appendChild(grp);
@@ -625,7 +878,7 @@
 
     if (otherVoices.length > 0) {
       const grp = document.createElement('optgroup');
-      grp.label = 'Otras voces';
+      grp.label = '🌍 Otras voces';
       otherVoices.forEach(v => {
         const o = document.createElement('option');
         o.value = v.name;
@@ -636,19 +889,19 @@
     }
 
     // Auto-select best Spanish voice
-    const pref = [
-      v => /natural|neural|online/i.test(v.name) && v.lang.startsWith('es'),
-      v => v.lang === 'es-ES',
-      v => v.lang === 'es-MX',
-      v => v.lang === 'es-US',
-      v => v.lang.startsWith('es'),
-    ];
-    let best = null;
-    for (const fn of pref) {
-      best = voices.find(fn);
-      if (best) break;
+    if (premiumEs.length > 0) {
+      // Prefer Latin American premium first
+      const latAm = premiumEs.find(v => ['es-MX','es-US','es-DO','es-CO'].includes(v.lang));
+      sel.value = (latAm || premiumEs[0]).name;
+    } else if (standardEs.length > 0) {
+      sel.value = standardEs[0].name;
     }
-    if (best) sel.value = best.name;
+
+    // Show voice count
+    const countEl = document.getElementById('voiceCount');
+    if (countEl) {
+      countEl.textContent = `${esVoices.length} voces ES disponibles`;
+    }
   }
 
   speechSynthesis.onvoiceschanged = loadVoices;
@@ -1066,6 +1319,214 @@
       }
     }
   });
+
+  // ─── Voice preview ───────────────────────────────────────
+  document.getElementById('btnPreview').addEventListener('click', () => {
+    const voiceName = document.getElementById('voiceSelect').value;
+    const voice = voices.find(v => v.name === voiceName);
+    if (!voice) { showToast('Selecciona una voz primero'); return; }
+
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(
+      `Hola, soy ${voice.name.replace(/Microsoft\s+/i, '').replace(/\s+Online.*$/, '').replace(/\s+Desktop.*$/, '')}. Esta es una muestra de mi voz. Puedo leer tu tesis en español de forma clara y natural.`
+    );
+    u.voice = voice;
+    u.lang = voice.lang;
+    u.rate = parseFloat(rateSlider.value);
+    u.pitch = parseFloat(pitchSlider.value);
+    u.volume = parseFloat(volSlider.value);
+    speechSynthesis.speak(u);
+  });
+
+  // ─── Audio Recording (Option B - Tab capture) ───────────
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let captureStream = null;
+  let recordStartTime = 0;
+  let recordTimerInterval = null;
+  let originalIdx = 0;
+  let isRecording = false;
+
+  const recOverlay = document.getElementById('recOverlay');
+  const btnRecord = document.getElementById('btnRecord');
+
+  document.getElementById('btnRecord').addEventListener('click', () => {
+    const text = textInput.value.trim();
+    if (!text) { showToast('Pega o sube un texto primero'); return; }
+
+    // Browser support check
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      showToast('Tu navegador no soporta grabación. Usa Chrome o Edge en computadora.');
+      return;
+    }
+
+    // Open modal in intro state
+    document.getElementById('recIntro').style.display = '';
+    document.getElementById('recProgressBox').style.display = 'none';
+    document.getElementById('btnRecStart').style.display = '';
+    document.getElementById('btnRecStop').style.display = 'none';
+    document.getElementById('btnRecCancel').style.display = '';
+    document.getElementById('recTitle').textContent = '🎙️ Grabar audio de la lectura';
+    recOverlay.classList.add('visible');
+  });
+
+  document.getElementById('btnRecCancel').addEventListener('click', () => {
+    recOverlay.classList.remove('visible');
+  });
+
+  document.getElementById('btnRecStop').addEventListener('click', () => {
+    stopRecording();
+  });
+
+  document.getElementById('btnRecStart').addEventListener('click', async () => {
+    try {
+      // Request tab capture with audio
+      captureStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { width: 1, height: 1 }, // minimal video (required by API)
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          sampleRate: 48000,
+        },
+        preferCurrentTab: true,
+        selfBrowserSurface: 'include',
+      });
+
+      // Verify audio track exists
+      const audioTracks = captureStream.getAudioTracks();
+      if (audioTracks.length === 0) {
+        captureStream.getTracks().forEach(t => t.stop());
+        captureStream = null;
+        showToast('⚠️ No activaste "Compartir audio" — intenta de nuevo');
+        return;
+      }
+
+      // Stop video track to save resources (we don't need the video)
+      captureStream.getVideoTracks().forEach(t => t.stop());
+
+      // Set up MediaRecorder with audio only
+      const audioStream = new MediaStream(audioTracks);
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : 'audio/webm';
+
+      mediaRecorder = new MediaRecorder(audioStream, { mimeType, audioBitsPerSecond: 128000 });
+      recordedChunks = [];
+
+      mediaRecorder.ondataavailable = e => {
+        if (e.data.size > 0) recordedChunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = (docTitle || 'lectura') + '.webm';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        const sizeKB = Math.round(blob.size / 1024);
+        showToast(`✅ Audio descargado (${sizeKB} KB)`);
+
+        // Clean up stream
+        if (captureStream) {
+          captureStream.getTracks().forEach(t => t.stop());
+          captureStream = null;
+        }
+      };
+
+      // Detect if user stops sharing via browser's native button
+      audioTracks[0].addEventListener('ended', () => {
+        if (isRecording) stopRecording();
+      });
+
+      // Parse text and start playback from beginning
+      parseText(text);
+      if (sentences.length === 0) {
+        showToast('No se pudo procesar el texto');
+        captureStream.getTracks().forEach(t => t.stop());
+        return;
+      }
+
+      buildTextDisplay();
+      document.getElementById('playerCard').classList.add('visible');
+      document.getElementById('trackTitle').textContent = docTitle;
+
+      // Switch modal to recording state
+      document.getElementById('recIntro').style.display = 'none';
+      document.getElementById('recProgressBox').style.display = '';
+      document.getElementById('btnRecStart').style.display = 'none';
+      document.getElementById('btnRecStop').style.display = '';
+      document.getElementById('btnRecCancel').style.display = 'none';
+      document.getElementById('recTitle').textContent = '🔴 Grabación en progreso';
+
+      btnRecord.classList.add('recording');
+      btnRecord.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><rect x="6" y="6" width="12" height="12"/></svg> Detener';
+
+      // Start recording, then start TTS
+      mediaRecorder.start(1000); // collect data every 1s
+      recordStartTime = Date.now();
+      isRecording = true;
+
+      // Update timer
+      recordTimerInterval = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - recordStartTime) / 1000);
+        const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
+        const ss = String(elapsed % 60).padStart(2, '0');
+        const pct = sentences.length ? (currentIdx / sentences.length) * 100 : 0;
+        document.getElementById('recProgressFill').style.width = pct + '%';
+        document.getElementById('recTimeLabel').textContent =
+          `Oración ${currentIdx + 1} de ${sentences.length} · ${mm}:${ss}`;
+      }, 500);
+
+      currentIdx = 0;
+      isPlaying = true;
+
+      // Brief pause to ensure recorder is running before TTS starts
+      setTimeout(() => startPlayback(), 400);
+
+      // Override onend to stop recording at the end
+      const checkEnd = setInterval(() => {
+        if (!isRecording) { clearInterval(checkEnd); return; }
+        if (currentIdx >= sentences.length && !speechSynthesis.speaking) {
+          clearInterval(checkEnd);
+          // small tail to capture last bit of audio
+          setTimeout(() => stopRecording(), 800);
+        }
+      }, 500);
+
+    } catch(err) {
+      console.error('Recording error:', err);
+      if (err.name === 'NotAllowedError') {
+        showToast('Permiso denegado. Intenta de nuevo y comparte la pestaña con audio.');
+      } else {
+        showToast('Error al iniciar grabación: ' + err.message);
+      }
+      if (captureStream) {
+        captureStream.getTracks().forEach(t => t.stop());
+        captureStream = null;
+      }
+    }
+  });
+
+  function stopRecording() {
+    isRecording = false;
+    clearInterval(recordTimerInterval);
+
+    speechSynthesis.cancel();
+    isPlaying = false;
+    updateUI();
+
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+    }
+
+    recOverlay.classList.remove('visible');
+    btnRecord.classList.remove('recording');
+    btnRecord.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><circle cx="12" cy="12" r="6"/></svg> Grabar audio';
+  }
 
   // ─── Keyboard shortcuts ──────────────────────────────────
   document.addEventListener('keydown', e => {

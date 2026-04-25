@@ -162,6 +162,23 @@
     }
     .slider-val { font-size: 0.8rem; color: var(--amber); min-width: 36px; text-align: right; }
 
+    /* ─── Download button ─── */
+    .btn-download {
+      padding: 13px 20px;
+      background: var(--card);
+      color: var(--amber);
+      border: 1.5px solid var(--amber-dim);
+      border-radius: var(--radius);
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 500; font-size: 0.9rem;
+      cursor: pointer;
+      display: flex; align-items: center; gap: 8px;
+      white-space: nowrap;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .btn-download:hover { background: var(--amber-glow); }
+    .btn-download:active { transform: scale(0.98); }
+
     /* ─── Load button ─── */
     .btn-load {
       width: 100%;
@@ -352,6 +369,42 @@
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+    /* ─── Background mode button ─── */
+    .btn-bg-mode {
+      display: flex; align-items: center; gap: 9px;
+      padding: 11px 16px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--muted);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.82rem; font-weight: 400;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s, background 0.2s;
+      width: 100%;
+    }
+    .btn-bg-mode:hover { border-color: var(--amber-dim); color: var(--text); }
+    .btn-bg-mode.active {
+      background: var(--amber-glow);
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+    .bg-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+    .btn-bg-mode.active .bg-dot {
+      background: var(--amber);
+      box-shadow: 0 0 6px var(--amber);
+      animation: pulse-dot 1.4s ease-in-out infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.5; transform: scale(0.7); }
+    }
+
     /* ─── No support banner ─── */
     .no-support {
       background: #2a1a1a; border: 1px solid #5a2a2a;
@@ -423,8 +476,20 @@
       </label>
     </div>
 
-    <!-- Load button -->
-    <button class="btn-load" id="btnLoad">▶ Cargar y reproducir</button>
+    <!-- Action buttons row -->
+    <div style="display:flex;gap:12px;">
+      <button class="btn-load" id="btnLoad" style="flex:1">▶ Cargar y reproducir</button>
+      <button class="btn-download" id="btnDownload" title="Descargar texto como .txt">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+        Descargar
+      </button>
+    </div>
+
+    <!-- Background mode toggle -->
+    <button class="btn-bg-mode" id="btnBgMode">
+      <div class="bg-dot"></div>
+      <span id="bgModeLabel">Modo segundo plano: <strong>Desactivado</strong> — actívalo para escuchar con la pantalla apagada</span>
+    </button>
 
     <!-- Player card -->
     <div class="player-card" id="playerCard">
@@ -901,6 +966,106 @@
     clearTimeout(toastTimeout);
     toastTimeout = setTimeout(() => t.classList.remove('show'), 3000);
   }
+
+  // ─── Download ────────────────────────────────────────────
+  document.getElementById('btnDownload').addEventListener('click', () => {
+    const text = textInput.value.trim();
+    if (!text) { showToast('No hay texto para descargar'); return; }
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (docTitle || 'documento') + '.txt';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('📥 Descargado: ' + a.download);
+  });
+
+  // ─── Background Mode ─────────────────────────────────────
+  let bgModeActive = false;
+  let wakeLock = null;
+  let silentAudio = null;
+  let silentSource = null;
+  let audioCtx = null;
+
+  function startSilentAudio() {
+    // Play a near-silent audio loop — signals to the OS that audio is active
+    // so it won't suspend the browser tab when the screen locks
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const bufferSize = audioCtx.sampleRate * 2; // 2 seconds
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      // Tiny random noise — completely inaudible but not dead silence
+      for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.0001;
+
+      const gainNode = audioCtx.createGain();
+      gainNode.gain.value = 0.001; // essentially silent
+
+      silentSource = audioCtx.createBufferSource();
+      silentSource.buffer = buffer;
+      silentSource.loop = true;
+      silentSource.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      silentSource.start();
+    } catch(e) { console.warn('Silent audio failed:', e); }
+  }
+
+  function stopSilentAudio() {
+    try {
+      if (silentSource) { silentSource.stop(); silentSource = null; }
+      if (audioCtx) { audioCtx.close(); audioCtx = null; }
+    } catch(e) {}
+  }
+
+  async function requestWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => {
+        // Re-acquire if still in bg mode and playing
+        if (bgModeActive && isPlaying) requestWakeLock();
+      });
+    } catch(e) { console.warn('Wake Lock not available:', e); }
+  }
+
+  function releaseWakeLock() {
+    if (wakeLock) { wakeLock.release(); wakeLock = null; }
+  }
+
+  async function toggleBgMode() {
+    bgModeActive = !bgModeActive;
+    const btn = document.getElementById('btnBgMode');
+    const lbl = document.getElementById('bgModeLabel');
+
+    if (bgModeActive) {
+      btn.classList.add('active');
+      lbl.innerHTML = 'Modo segundo plano: <strong>Activado</strong> ✓ — la pantalla puede apagarse sin interrumpir';
+      startSilentAudio();
+      await requestWakeLock();
+      showToast('🌙 Modo segundo plano activado');
+    } else {
+      btn.classList.remove('active');
+      lbl.innerHTML = 'Modo segundo plano: <strong>Desactivado</strong> — actívalo para escuchar con la pantalla apagada';
+      stopSilentAudio();
+      releaseWakeLock();
+      showToast('Modo segundo plano desactivado');
+    }
+  }
+
+  document.getElementById('btnBgMode').addEventListener('click', toggleBgMode);
+
+  // Re-acquire wake lock when tab becomes visible again (it gets released automatically)
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible') {
+      if (bgModeActive && isPlaying) await requestWakeLock();
+      // Chrome/Android sometimes pauses TTS when coming back — resume it
+      if (isPlaying && speechSynthesis.paused) speechSynthesis.resume();
+      if (isPlaying && !speechSynthesis.speaking && !speechSynthesis.paused) {
+        setTimeout(() => { if (isPlaying) startPlayback(); }, 300);
+      }
+    }
+  });
 
   // ─── Keyboard shortcuts ──────────────────────────────────
   document.addEventListener('keydown', e => {
